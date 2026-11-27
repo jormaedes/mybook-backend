@@ -1,4 +1,517 @@
-# mybook-backend
-Uma rede social com foco no backend, dados, relação entre modelos e autenticação.
+# MyBook Backend
 
-frontend em [https://github.com/jormaedes/mybook-frontend](https://github.com/jormaedes/mybook-frontend)
+API REST de uma rede social construída com Node.js, Express, Prisma, PostgreSQL, Passport e Cloudinary.
+
+Frontend: [mybook-frontend](https://github.com/jormaedes/mybook-frontend)
+
+## Tecnologias
+
+- Node.js + TypeScript
+- Express 5
+- Prisma 7 + PostgreSQL
+- Passport.js com autenticação local e GitHub
+- Express Session
+- Multer + Cloudinary
+- Express Validator
+
+## Instalação
+
+```bash
+npm install
+npx prisma generate
+npx prisma migrate deploy
+npm run dev
+```
+
+A API utiliza, por padrão, a porta `4000`.
+
+## Variáveis de ambiente
+
+```env
+DATABASE_URL=
+CLIENT_URL=http://localhost:3000
+SESSION_SECRET=
+NODE_ENV=development
+PASSWORD_HASH_NUMBER=10
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+GITHUB_CALLBACK_URL=http://localhost:4000/api/auth/github/callback
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+```
+
+Nunca coloque credenciais reais em ficheiros versionados. Em produção, use variáveis secretas da plataforma de deploy.
+
+## Autenticação
+
+A API usa sessão com cookie HTTP-only. Todas as rotas protegidas exigem o utilizador autenticado.
+
+Para chamadas entre frontend e backend com domínios diferentes, configure `CLIENT_URL`, `credentials: true` no CORS e `withCredentials: true` no cliente HTTP.
+
+## Modelo de utilizador retornado
+
+A password não é incluída:
+
+```json
+{
+  "id": 1,
+  "username": "guest",
+  "email": "guest@odinbook.dev",
+  "avatarUrl": "https://...",
+  "avatarPublicId": null,
+  "coverUrl": null,
+  "coverPublicId": null,
+  "githubId": null,
+  "isGuest": false,
+  "bio": null,
+  "createdAt": "2026-11-27T12:00:00.000Z"
+}
+```
+
+## Rotas gerais
+
+### Verificar saúde da API
+
+```http
+GET /api/health
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "message": "ok"
+}
+```
+
+## Autenticação
+
+### Criar conta
+
+```http
+POST /api/auth/register
+Content-Type: application/json
+```
+
+Corpo:
+
+```json
+{
+  "username": "joao",
+  "email": "joao@example.com",
+  "password": "password123"
+}
+```
+
+Retorno `201 Created`:
+
+```json
+{
+  "user": {}
+}
+```
+
+Username ou email repetidos retornam `409`:
+
+```json
+{
+  "error": "Username ou email já estão em uso."
+}
+```
+
+### Login
+
+```http
+POST /api/auth/login
+Content-Type: application/json
+```
+
+Corpo:
+
+```json
+{
+  "email": "joao@example.com",
+  "password": "password123"
+}
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "user": {}
+}
+```
+
+### Login como convidado
+
+```http
+POST /api/auth/guest
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "user": {}
+}
+```
+
+### Utilizador autenticado
+
+```http
+GET /api/auth/me
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "user": {}
+}
+```
+
+### Logout
+
+```http
+POST /api/auth/logout
+```
+
+Retorno `204 No Content`.
+
+### Login pelo GitHub
+
+```http
+GET /api/auth/github
+```
+
+Inicia o fluxo OAuth. O callback é:
+
+```http
+GET /api/auth/github/callback
+```
+
+Em caso de falha, redireciona para `CLIENT_URL/login?error=github`. Em caso de sucesso, redireciona para `CLIENT_URL`.
+
+## Posts
+
+Todas as rotas desta secção exigem autenticação.
+
+### Objeto Post
+
+Os endpoints que retornam posts podem incluir estas relações:
+
+```json
+{
+  "id": 1,
+  "content": "Texto do post",
+  "createdAt": "2026-11-27T12:00:00.000Z",
+  "authorId": 2,
+  "author": {
+    "id": 2,
+    "username": "joao",
+    "avatarUrl": "https://..."
+  },
+  "images": [
+    {
+      "id": 10,
+      "url": "https://res.cloudinary.com/...",
+      "publicId": "odinbook/posts/exemplo",
+      "position": 0,
+      "postId": 1
+    }
+  ],
+  "comments": [
+    {
+      "id": 20,
+      "content": "Comentário",
+      "createdAt": "2026-11-27T12:10:00.000Z",
+      "authorId": 3,
+      "postId": 1,
+      "author": {
+        "id": 3,
+        "username": "maria",
+        "avatarUrl": "https://..."
+      }
+    }
+  ],
+  "likes": [
+    {
+      "userId": 3
+    }
+  ],
+  "_count": {
+    "comments": 1,
+    "likes": 1
+  }
+}
+```
+
+### Feed
+
+```http
+GET /api/posts/feed
+```
+
+Retorna os posts do utilizador autenticado e dos utilizadores seguidos com seguimento aceite.
+
+Retorno `200 OK`:
+
+```json
+{
+  "posts": []
+}
+```
+
+Os posts são ordenados do mais recente para o mais antigo.
+
+### Posts de um utilizador
+
+```http
+GET /api/posts/user/:userId
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "posts": []
+}
+```
+
+### Buscar um post
+
+```http
+GET /api/posts/:id
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "post": {}
+}
+```
+
+Retorna `404` se o post não existir.
+
+### Criar post
+
+```http
+POST /api/posts
+Content-Type: multipart/form-data
+```
+
+Campos:
+
+- `content`: texto opcional, máximo 2000 caracteres.
+- `images`: até 4 ficheiros.
+
+Formatos permitidos: JPG, PNG, WebP e GIF. Cada ficheiro pode ter no máximo 5 MB.
+
+É necessário enviar texto ou pelo menos uma imagem.
+
+Exemplo:
+
+```bash
+curl -b cookies.txt -c cookies.txt \
+  -F "content=Meu primeiro post" \
+  -F "images=@imagem1.jpg" \
+  -F "images=@imagem2.png" \
+  http://localhost:4000/api/posts
+```
+
+Retorno `201 Created`:
+
+```json
+{
+  "post": {}
+}
+```
+
+### Editar post
+
+```http
+PATCH /api/posts/:id
+Content-Type: multipart/form-data
+```
+
+Campos opcionais:
+
+- `content`: novo texto, máximo 2000 caracteres.
+- `images`: novos ficheiros que substituem todas as imagens existentes.
+
+Não é permitido remover simultaneamente todo o texto e todas as imagens.
+
+Retorno `200 OK`:
+
+```json
+{
+  "post": {}
+}
+```
+
+Apenas o autor pode editar. Caso contrário, retorna `403 Forbidden`.
+
+### Eliminar post
+
+```http
+DELETE /api/posts/:id
+```
+
+Também elimina as imagens associadas no Cloudinary.
+
+Retorno `204 No Content`.
+
+Apenas o autor pode eliminar o post.
+
+## Likes
+
+### Dar like
+
+```http
+POST /api/posts/:id/like
+```
+
+Retorno `201 Created`:
+
+```json
+{
+  "liked": true,
+  "likes": 3
+}
+```
+
+Dar like novamente não cria duplicados.
+
+### Remover like
+
+```http
+DELETE /api/posts/:id/like
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "liked": false,
+  "likes": 2
+}
+```
+
+## Comentários
+
+### Listar comentários
+
+```http
+GET /api/posts/:id/comments
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "comments": []
+}
+```
+
+Os comentários são ordenados do mais antigo para o mais recente.
+
+### Criar comentário
+
+```http
+POST /api/posts/:id/comments
+Content-Type: application/json
+```
+
+Corpo:
+
+```json
+{
+  "content": "Muito bom!"
+}
+```
+
+Retorno `201 Created`:
+
+```json
+{
+  "comment": {}
+}
+```
+
+O comentário não pode estar vazio nem exceder 500 caracteres.
+
+### Editar comentário
+
+```http
+PATCH /api/posts/:id/comments/:commentId
+Content-Type: application/json
+```
+
+Corpo:
+
+```json
+{
+  "content": "Texto atualizado"
+}
+```
+
+Retorno `200 OK`:
+
+```json
+{
+  "comment": {}
+}
+```
+
+Apenas o autor do comentário pode editá-lo.
+
+### Eliminar comentário
+
+```http
+DELETE /api/posts/:id/comments/:commentId
+```
+
+Pode ser eliminado pelo autor do comentário ou pelo autor do post.
+
+Retorno `204 No Content`.
+
+## Respostas de erro comuns
+
+```json
+{
+  "error": "Mensagem explicativa"
+}
+```
+
+| Código | Significado |
+| --- | --- |
+| `400` | Dados inválidos, ID inválido ou operação sem alterações |
+| `401` | Utilizador não autenticado |
+| `403` | Utilizador sem permissão |
+| `404` | Recurso não encontrado |
+| `409` | Username ou email já existente |
+| `500` | Erro interno do servidor |
+
+Erros de validação do Express Validator podem ser devolvidos no formato:
+
+```json
+{
+  "errors": []
+}
+```
+
+## Desenvolvimento
+
+```bash
+npm run dev
+npm run build
+npm run seed
+npm run prisma:generate
+npm run prisma:migrate
+npm start
+```
+
+O seed apaga os dados da base de dados e cria utilizadores, posts, imagens, comentários, likes e seguidores. Não deve ser executado em produção.
