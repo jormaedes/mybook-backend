@@ -49,6 +49,13 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     });
   }
 
+  if (typeof err.status === "number" && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({
+      error: err.message || "Pedido inválido."
+    });
+  }
+
+  console.error(err);
   res.status(500).json({ error: "Erro interno do servidor." });
 };
 
