@@ -18,6 +18,34 @@ const profileValidators = [
 	body("password").optional().trim().notEmpty().withMessage("A palavra-passe não pode ser vazia."),
 ];
 
+// GET /api/users/search?username=...
+usersRouter.get("/search", ensureAuth, async (req: Request, res: Response, next: NextFunction) => {
+	const username = req.query.username;
+	if (typeof username !== "string" || !username.trim()) {
+		return res.status(400).json({ error: "Informe um username para pesquisar." });
+	}
+
+	try {
+		const users = await prisma.user.findMany({
+			where: {
+				username: { contains: username.trim(), mode: "insensitive" },
+			},
+			select: {
+				id: true,
+				username: true,
+				avatarUrl: true,
+				bio: true,
+			},
+			orderBy: { username: "asc" },
+			take: 20,
+		});
+
+		return res.json({ users });
+	} catch (error) {
+		next(error);
+	}
+});
+
 // GET /api/users/:id
 usersRouter.get("/:id", ensureAuth, async (req: Request, res: Response, next: NextFunction) => {
 	const userId = Number(req.params.id);
