@@ -8,7 +8,7 @@
     "seed": "tsx prisma/seed.ts",
     "seed:deploy": "node dist/prisma/seed-deploy.js",
     "build": "tsc",
-    "start": "node dist/server.js",
+    "start": "node dist/src/server.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev"
   },
