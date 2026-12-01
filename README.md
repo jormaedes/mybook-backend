@@ -215,7 +215,8 @@ Retorno `200 OK`:
       "id": 1,
       "username": "joao",
       "avatarUrl": "https://...",
-      "bio": null
+      "bio": null,
+      "followStatus": "PENDING"
     }
   ]
 }
@@ -242,6 +243,7 @@ Retorno `200 OK`:
     "coverUrl": "https://...",
     "bio": null,
     "createdAt": "2026-11-27T12:00:00.000Z",
+    "followStatus": "ACCEPTED",
     "_count": {
       "posts": 3,
       "followers": 12,
@@ -281,6 +283,104 @@ curl -b cookies.txt -c cookies.txt -X PATCH \
 ```
 
 Retorno `200 OK` inclui o utilizador atualizado no campo `user`, sem a palavra-passe. Se username ou email já estiverem em uso, retorna `409 Conflict`. Se nenhum campo for enviado, retorna `400 Bad Request`.
+
+## Seguidores
+
+Todas as rotas desta secção exigem autenticação. As relações de seguimento usam os estados `PENDING` e `ACCEPTED`.
+
+### Enviar pedido de seguimento
+
+```http
+POST /api/users/:id/follow
+```
+
+Cria ou mantém o pedido do utilizador autenticado para o utilizador indicado.
+
+Retornos:
+
+- `201 Created` quando o pedido fica pendente;
+- `200 OK` quando a relação já estava aceite;
+- `400 Bad Request` ao tentar seguir a si próprio;
+- `404 Not Found` se o utilizador não existir.
+
+```json
+{
+  "follow": {
+    "status": "PENDING",
+    "followingId": 2
+  }
+}
+```
+
+### Listar pedidos recebidos
+
+```http
+GET /api/users/me/follows/requests
+```
+
+Retorna os pedidos pendentes enviados por outros utilizadores.
+
+```json
+{
+  "requests": [
+    {
+      "id": 10,
+      "status": "PENDING",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "followerId": 3,
+      "followingId": 1,
+      "follower": {
+        "id": 3,
+        "username": "maria",
+        "avatarUrl": "https://...",
+        "bio": null
+      }
+    }
+  ]
+}
+```
+
+### Aceitar pedido recebido
+
+```http
+PATCH /api/users/:id/follow
+```
+
+O `:id` representa o utilizador que enviou o pedido. Apenas o destinatário pode aceitar.
+
+Retorno `200 OK`:
+
+```json
+{
+  "follow": {
+    "status": "ACCEPTED",
+    "followerId": 3
+  }
+}
+```
+
+### Cancelar, deixar de seguir ou recusar
+
+```http
+DELETE /api/users/:id/follow
+```
+
+O comportamento depende da relação existente:
+
+- o utilizador autenticado pode cancelar um pedido que enviou;
+- pode deixar de seguir alguém;
+- pode recusar um pedido recebido.
+
+Retorno `204 No Content`. Retorna `404 Not Found` se não existir pedido ou relação entre os utilizadores.
+
+### Estados da relação
+
+Os perfis e resultados da pesquisa podem incluir `followStatus` com os seguintes valores:
+
+- `PENDING`: o utilizador autenticado enviou um pedido pendente;
+- `REQUEST_RECEIVED`: o utilizador autenticado recebeu um pedido pendente;
+- `ACCEPTED`: existe seguimento aceite;
+- `null`: não existe relação.
 
 ## Posts
 

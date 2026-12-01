@@ -40,7 +40,31 @@ usersRouter.get("/search", ensureAuth, async (req: Request, res: Response, next:
 			take: 20,
 		});
 
-		return res.json({ users });
+		const follows = await prisma.follow.findMany({
+			where: {
+				OR: [
+					{ followerId: req.user!.id },
+					{ followingId: req.user!.id }
+				]
+			},
+			select: { followerId: true, followingId: true, status: true }
+		});
+
+		const usersWithFollowState = users.map((foundUser) => {
+			const relation = follows.find((follow) =>
+				(follow.followerId === req.user!.id && follow.followingId === foundUser.id) ||
+				(follow.followerId === foundUser.id && follow.followingId === req.user!.id)
+			);
+
+			let followStatus: "PENDING" | "ACCEPTED" | "REQUEST_RECEIVED" | null = null;
+			if (relation?.status === "ACCEPTED") followStatus = "ACCEPTED";
+			else if (relation?.followerId === req.user!.id) followStatus = "PENDING";
+			else if (relation?.followingId === req.user!.id) followStatus = "REQUEST_RECEIVED";
+
+			return { ...foundUser, followStatus };
+		});
+
+		return res.json({ users: usersWithFollowState });
 	} catch (error) {
 		next(error);
 	}
@@ -70,7 +94,35 @@ usersRouter.get("/:id", ensureAuth, async (req: Request, res: Response, next: Ne
 		});
 
 		if (!user) return res.status(404).json({ error: "Utilizador não encontrado." });
-		return res.json({ user });
+
+		const [acceptedFollowers, acceptedFollowing, relation] = await Promise.all([
+			prisma.follow.count({ where: { followingId: userId, status: "ACCEPTED" } }),
+			prisma.follow.count({ where: { followerId: userId, status: "ACCEPTED" } }),
+			prisma.follow.findUnique({
+				where: { followerId_followingId: { followerId: req.user!.id, followingId: userId } }
+			}),
+		]);
+
+		const incomingRelation = relation ?? await prisma.follow.findUnique({
+			where: { followerId_followingId: { followerId: userId, followingId: req.user!.id } }
+		});
+
+		let followStatus: "PENDING" | "ACCEPTED" | "REQUEST_RECEIVED" | null = null;
+		if (incomingRelation?.status === "ACCEPTED") followStatus = "ACCEPTED";
+		else if (incomingRelation?.followerId === req.user!.id) followStatus = "PENDING";
+		else if (incomingRelation?.followingId === req.user!.id) followStatus = "REQUEST_RECEIVED";
+
+		return res.json({
+			user: {
+				...user,
+				_count: {
+					posts: user._count.posts,
+					followers: acceptedFollowers,
+					following: acceptedFollowing
+				},
+				followStatus
+			}
+		});
 	} catch (error) {
 		next(error);
 	}
@@ -184,5 +236,117 @@ usersRouter.patch(
 		}
 	}
 );
+
+function parseUserId(value: string | string[], res: Response): number | null {
+	if (Array.isArray(value)) {
+		res.status(400).json({ error: "ID de utilizador inválido." });
+		return null;
+	}
+	const id = Number(value);
+	if (!Number.isInteger(id) || id <= 0) {
+		res.status(400).json({ error: "ID de utilizador inválido." });
+		return null;
+	}
+	return id;
+}
+
+// POST /api/users/:id/follow
+usersRouter.post("/:id/follow", ensureAuth, async (req: Request, res: Response, next: NextFunction) => {
+	try {
+		const user = req.user;
+		const targetId = parseUserId(req.params.id, res);
+		if (!user) return res.status(401).json({ error: "Não autorizado" });
+		if (targetId === null) return;
+		if (targetId === user.id) {
+			return res.status(400).json({ error: "Não podes seguir-te a ti próprio." });
+		}
+
+		const target = await prisma.user.findUnique({ where: { id: targetId }, select: { id: true } });
+		if (!target) return res.status(404).json({ error: "Utilizador não encontrado." });
+
+		const follow = await prisma.follow.upsert({
+			where: { followerId_followingId: { followerId: user.id, followingId: targetId } },
+			create: { followerId: user.id, followingId: targetId, status: "PENDING" },
+			update: {}
+		});
+
+		return res.status(follow.status === "ACCEPTED" ? 200 : 201).json({
+			follow: { status: follow.status, followingId: targetId }
+		});
+	} catch (error) {
+		next(error);
+	}
+});
+
+// PATCH /api/users/:id/follow
+usersRouter.patch("/:id/follow", ensureAuth, async (req: Request, res: Response, next: NextFunction) => {
+	try {
+		const user = req.user;
+		const followerId = parseUserId(req.params.id, res);
+		if (!user) return res.status(401).json({ error: "Não autorizado" });
+		if (followerId === null) return;
+
+		const follow = await prisma.follow.findUnique({
+			where: { followerId_followingId: { followerId, followingId: user.id } }
+		});
+		if (!follow) return res.status(404).json({ error: "Pedido de seguimento não encontrado." });
+		if (follow.status === "ACCEPTED") {
+			return res.json({ follow: { status: "ACCEPTED", followerId } });
+		}
+
+		const accepted = await prisma.follow.update({
+			where: { followerId_followingId: { followerId, followingId: user.id } },
+			data: { status: "ACCEPTED" }
+		});
+		return res.json({ follow: { status: accepted.status, followerId } });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// DELETE /api/users/:id/follow
+// Cancela um pedido/segue ou recusa um pedido recebido.
+usersRouter.delete("/:id/follow", ensureAuth, async (req: Request, res: Response, next: NextFunction) => {
+	try {
+		const user = req.user;
+		const targetId = parseUserId(req.params.id, res);
+		if (!user) return res.status(401).json({ error: "Não autorizado" });
+		if (targetId === null) return;
+
+		const outgoing = await prisma.follow.deleteMany({
+			where: { followerId: user.id, followingId: targetId }
+		});
+		if (outgoing.count > 0) return res.status(204).end();
+
+		const incoming = await prisma.follow.deleteMany({
+			where: { followerId: targetId, followingId: user.id }
+		});
+		if (incoming.count > 0) return res.status(204).end();
+
+		return res.status(404).json({ error: "Pedido ou relação de seguimento não encontrado." });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// GET /api/users/me/follows/requests
+usersRouter.get("/me/follows/requests", ensureAuth, async (req: Request, res: Response, next: NextFunction) => {
+	try {
+		const user = req.user;
+		if (!user) return res.status(401).json({ error: "Não autorizado" });
+
+		const requests = await prisma.follow.findMany({
+			where: { followingId: user.id, status: "PENDING" },
+			include: {
+				follower: { select: { id: true, username: true, avatarUrl: true, bio: true } }
+			},
+			orderBy: { createdAt: "desc" }
+		});
+
+		return res.json({ requests });
+	} catch (error) {
+		next(error);
+	}
+});
 
 export default usersRouter;
