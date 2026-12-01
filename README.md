@@ -691,6 +691,23 @@ Erros de validação do Express Validator podem ser devolvidos no formato:
 }
 ```
 
+## Seed de deploy
+
+O seed de deploy cria a conta `guest`, três perfis fictícios, publicações com imagens, likes, comentários e relações de seguimento para a demonstração. Pode ser executado novamente: não limpa tabelas nem recria registos já existentes. As imagens são servidas pelo Picsum e os perfis usam avatares públicos.
+
+Execute após gerar o cliente, compilar e aplicar as migrações:
+
+```bash
+npm ci
+npm run prisma:generate
+npm run build
+npx prisma migrate deploy
+npm run seed:deploy
+npm start
+```
+
+O comando `seed:deploy` exige `NODE_ENV=production` ou `ALLOW_DEPLOY_SEED=true`. O seed `npm run seed` continua reservado para desenvolvimento: apaga os dados antes de criar a base fictícia e não deve ser executado em produção.
+
 ## Desenvolvimento
 
 ```bash
