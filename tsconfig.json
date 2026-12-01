@@ -6,11 +6,16 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
+    "rootDir": ".",
     "outDir": "dist"
   },
   "include": [
     "src",
-    "prisma",
     "generated"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "prisma"
   ]
 }
