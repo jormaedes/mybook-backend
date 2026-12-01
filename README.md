@@ -194,6 +194,94 @@ GET /api/auth/github/callback
 
 Em caso de falha, redireciona para `CLIENT_URL/login?error=github`. Em caso de sucesso, redireciona para `CLIENT_URL`.
 
+## Utilizadores
+
+Todas as rotas desta secção exigem autenticação.
+
+### Pesquisar por username
+
+```http
+GET /api/users/search?username=jo
+```
+
+Pesquisa usernames parcialmente, sem diferenciar maiúsculas de minúsculas, e retorna até 20 resultados ordenados alfabeticamente.
+
+Retorno `200 OK`:
+
+```json
+{
+  "users": [
+    {
+      "id": 1,
+      "username": "joao",
+      "avatarUrl": "https://...",
+      "bio": null
+    }
+  ]
+}
+```
+
+O parâmetro `username` é obrigatório; se estiver vazio ou ausente, retorna `400 Bad Request`.
+
+### Ver perfil
+
+```http
+GET /api/users/:id
+```
+
+Retorna os dados públicos do utilizador e as contagens de posts, seguidores e pessoas seguidas.
+
+Retorno `200 OK`:
+
+```json
+{
+  "user": {
+    "id": 1,
+    "username": "joao",
+    "avatarUrl": "https://...",
+    "coverUrl": "https://...",
+    "bio": null,
+    "createdAt": "2026-11-27T12:00:00.000Z",
+    "_count": {
+      "posts": 3,
+      "followers": 12,
+      "following": 8
+    }
+  }
+}
+```
+
+Retorna `400 Bad Request` para um ID inválido e `404 Not Found` se o utilizador não existir.
+
+### Atualizar o próprio perfil
+
+```http
+PATCH /api/users/me
+Content-Type: multipart/form-data
+```
+
+Campos opcionais:
+
+- `username`: novo username, não pode estar vazio nem ser `guest`.
+- `email`: novo endereço de email válido.
+- `password`: nova palavra-passe; será armazenada com hash.
+- `avatar`: ficheiro da foto de perfil.
+- `cover`: ficheiro da foto de capa.
+
+As imagens devem ser enviadas como ficheiros, não como URLs. São permitidos JPG, PNG, WebP e GIF, até 5 MB por ficheiro. Cada campo de imagem aceita um ficheiro. As imagens antigas são removidas do Cloudinary quando substituídas. A conta `guest` não pode alterar o username nem a palavra-passe.
+
+Exemplo:
+
+```bash
+curl -b cookies.txt -c cookies.txt -X PATCH \
+  -F "username=joao_novo" \
+  -F "avatar=@perfil.jpg" \
+  -F "cover=@capa.png" \
+  http://localhost:4000/api/users/me
+```
+
+Retorno `200 OK` inclui o utilizador atualizado no campo `user`, sem a palavra-passe. Se username ou email já estiverem em uso, retorna `409 Conflict`. Se nenhum campo for enviado, retorna `400 Bad Request`.
+
 ## Posts
 
 Todas as rotas desta secção exigem autenticação.
