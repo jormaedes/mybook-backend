@@ -4,6 +4,7 @@ import { passport } from './config/passport.js';
 import session from 'express-session';
 import authRouter from './routes/auth.js';
 import postsRouter from './routes/posts.js';
+import usersRouter from './routes/users.js';
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -37,6 +38,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRouter);
 app.use('/api/posts', postsRouter);
+app.use('/api/users', usersRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Rota não encontrada' });
