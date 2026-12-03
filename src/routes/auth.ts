@@ -23,13 +23,18 @@ authRouter.get(
 // O GitHub volta aqui com o código
 // /api/auth/github/callback
 authRouter.get(
-  "/github/callback",
-  passport.authenticate("github", {
-    failureRedirect: `${CLIENT_URL}/login?error=github`,
-  }),
-  (_req, res) => {
-    res.redirect(CLIENT_URL); // sessão já aberta; o frontend chama /me
-  }
+	"/github/callback",
+	passport.authenticate("github", {
+		failureRedirect: `${CLIENT_URL}/login?error=github`,
+	}),
+	(_req, res, next) => {
+		_req.session.save((err) => {
+			if (err) {
+				return next(err);
+			}
+			res.redirect(CLIENT_URL); // sessão já aberta; o frontend chama /me
+		});
+	}
 );
 
 // POST /api/auth/login
