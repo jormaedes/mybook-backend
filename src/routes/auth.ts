@@ -27,8 +27,8 @@ authRouter.get(
 	passport.authenticate("github", {
 		failureRedirect: `${CLIENT_URL}/login?error=github`,
 	}),
-	(_req, res, next) => {
-		_req.session.save((err) => {
+	(req, res, next) => {
+		req.session.save((err) => {
 			if (err) {
 				return next(err);
 			}
